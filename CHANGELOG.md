@@ -14,6 +14,12 @@ All notable changes to `blueticks` (Node/TS SDK) are documented here. Follows
 - `WebhookEvent.idempotency_key` (optional): the envelope key for events that can
   repeat under different delivery ids, such as poll votes.
 
+### Fixed
+
+- A POST whose answer was lost (timeout, dropped connection) was sent again without an
+  idempotency key, so a message could go out twice. Every POST now carries one automatic
+  key, the same on all retries of that call. A key you pass yourself is used instead.
+
 ## [4.1.0] — 2026-11-06
 
 ### Added

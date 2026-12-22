@@ -1,4 +1,5 @@
 // src/transport.ts
+import { randomUUID } from "node:crypto";
 import type { ZodType } from "zod";
 import { APIConnectionError, errorFromEnvelope } from "./errors";
 
@@ -8,6 +9,8 @@ const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS", "DELETE", "PATCH",
 // updates as idempotent in practice. Matches Stripe/OpenAI convention.
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_CAP_MS = 8000;
+// Marks a key this package made, so the server can tell it from a caller's own key.
+const AUTO_KEY_PREFIX = "bt-auto-";
 
 export interface TransportInit {
   apiKey: string;
@@ -59,7 +62,12 @@ export class Transport {
       accept: "application/json",
     };
     if (opts.body !== undefined) headers["content-type"] = "application/json";
-    if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
+    // A POST is re-sent when its answer is lost, and the server may already have acted
+    // on it. One key per call, the same on every attempt, lets the server see the repeat.
+    // It does not feed `isIdempotent`: 5xx/429 retries still need the caller's own key.
+    const idempotencyKey =
+      opts.idempotencyKey || (method === "POST" ? `${AUTO_KEY_PREFIX}${randomUUID()}` : undefined);
+    if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
 
     const init: RequestInit = {
       method,
